@@ -2,9 +2,18 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { Play, Plus, Trash2, Check, X, ArrowLeft } from 'lucide-react';
+import {
+  Play,
+  Plus,
+  Trash2,
+  Check,
+  X,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import { db } from '../../db/schema';
-import type { TodayCheckpoint } from '../../domain/types';
+import type { TodayCheckpoint, TodayEntry } from '../../domain/types';
 
 export function TodayPage() {
   const navigate = useNavigate();
@@ -37,6 +46,8 @@ export function TodayPage() {
   // UI modes
   const [showWizard, setShowWizard] = useState(false);
   const [deleteMode, setDeleteMode] = useState(false);
+  const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
+  const [inlineCheckpointDraft, setInlineCheckpointDraft] = useState('');
 
   // 3-step slide-right wizard state (0 = Category, 1 = Task Name, 2 = Checkpoints)
   const [step, setStep] = useState<0 | 1 | 2>(0);
@@ -110,6 +121,47 @@ export function TodayPage() {
 
   async function handleDeleteEntry(id: string) {
     await db.todayEntries.delete(id);
+    if (expandedEntryId === id) {
+      setExpandedEntryId(null);
+    }
+  }
+
+  async function handleToggleSavedCheckpoint(
+    entry: TodayEntry,
+    checkpointId: string
+  ) {
+    const updated = entry.checkpoints.map((cp) =>
+      cp.id === checkpointId ? { ...cp, done: !cp.done } : cp
+    );
+    await db.todayEntries.update(entry.id, { checkpoints: updated });
+  }
+
+  async function handleRemoveSavedCheckpoint(
+    entry: TodayEntry,
+    checkpointId: string
+  ) {
+    const updated = entry.checkpoints.filter((cp) => cp.id !== checkpointId);
+    await db.todayEntries.update(entry.id, { checkpoints: updated });
+  }
+
+  async function handleAddInlineCheckpoint(
+    e: React.FormEvent,
+    entry: TodayEntry
+  ) {
+    e.preventDefault();
+    const text = inlineCheckpointDraft.trim();
+    if (!text) return;
+    const updated: TodayCheckpoint[] = [
+      ...entry.checkpoints,
+      { id: crypto.randomUUID(), text, done: false },
+    ];
+    await db.todayEntries.update(entry.id, { checkpoints: updated });
+    setInlineCheckpointDraft('');
+  }
+
+  function toggleExpand(entryId: string) {
+    setExpandedEntryId((prev) => (prev === entryId ? null : entryId));
+    setInlineCheckpointDraft('');
   }
 
   return (
@@ -120,7 +172,13 @@ export function TodayPage() {
       {/* Main Today Task List */}
       <div className="card stack-sm" style={{ padding: '20px' }}>
         {(todayEntries ?? []).length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '20px 8px', color: 'var(--text-secondary)' }}>
+          <div
+            style={{
+              textAlign: 'center',
+              padding: '20px 8px',
+              color: 'var(--text-secondary)',
+            }}
+          >
             <p style={{ margin: '0 0 6px 0' }}>Nothing scheduled for today yet.</p>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
               Click <strong>Add New Task</strong> below to pick from your Plan catalog.
@@ -131,51 +189,225 @@ export function TodayPage() {
             const catName = categoryMap.get(entry.categoryId) ?? 'Category';
             const taskObj = taskMap.get(entry.catalogTaskId);
             const taskName = taskObj?.name ?? 'Task';
+            const nextOpenCheckpoint = entry.checkpoints.find((cp) => !cp.done);
             const primaryLabel =
-              entry.checkpoints[0]?.text ?? taskName;
+              nextOpenCheckpoint?.text ??
+              entry.checkpoints[0]?.text ??
+              taskName;
+
+            const doneCount = entry.checkpoints.filter((cp) => cp.done).length;
+            const totalCount = entry.checkpoints.length;
+            const allDone = totalCount > 0 && doneCount === totalCount;
+            const isExpanded = expandedEntryId === entry.id;
 
             return (
-              <div key={entry.id} className="today-pill">
-                <div className="row-wrap" style={{ alignItems: 'center', gap: '10px', flex: 1 }}>
-                  <strong style={{ fontSize: '1.02rem' }}>{primaryLabel}</strong>
-                  <span className="badge">{catName}</span>
-                  <span className="badge badge-primary">{taskName}</span>
-                  {entry.checkpoints.length > 1 && (
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      +{entry.checkpoints.length - 1} more
-                    </span>
-                  )}
-                </div>
-
-                {deleteMode ? (
-                  <button
-                    type="button"
-                    className="btn-danger"
-                    onClick={() => handleDeleteEntry(entry.id)}
+              <div key={entry.id} className="stack-sm" style={{ gap: '8px' }}>
+                <div
+                  className="today-pill"
+                  style={{
+                    cursor: 'pointer',
+                    opacity: allDone ? 0.72 : 1,
+                  }}
+                  onClick={() => toggleExpand(entry.id)}
+                >
+                  <div
+                    className="row-wrap"
+                    style={{ alignItems: 'center', gap: '10px', flex: 1 }}
                   >
-                    <Trash2 size={15} /> Remove
-                  </button>
-                ) : (
+                    <strong
+                      style={{
+                        fontSize: '1.02rem',
+                        textDecoration: allDone ? 'line-through' : 'none',
+                      }}
+                    >
+                      {primaryLabel}
+                    </strong>
+                    <span className="badge">{catName}</span>
+                    <span className="badge badge-primary">{taskName}</span>
+                    {totalCount > 0 && (
+                      <span
+                        style={{
+                          fontSize: '0.8rem',
+                          color: allDone
+                            ? 'var(--accent-olive)'
+                            : 'var(--text-muted)',
+                        }}
+                      >
+                        {doneCount}/{totalCount}
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    className="row-wrap"
+                    style={{ gap: '8px' }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {deleteMode ? (
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        onClick={() => handleDeleteEntry(entry.id)}
+                      >
+                        <Trash2 size={15} /> Remove
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ borderRadius: '999px' }}
+                        onClick={() =>
+                          navigate('/focus', {
+                            state: {
+                              fromToday: {
+                                todayEntryId: entry.id,
+                                categoryName: catName,
+                                taskName,
+                                checkpoint: primaryLabel,
+                              },
+                            },
+                          })
+                        }
+                      >
+                        <Play size={14} /> Focus
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       className="btn-secondary"
-                      style={{ borderRadius: '999px' }}
-                      onClick={() =>
-                        navigate('/focus', {
-                          state: {
-                            fromToday: {
-                              todayEntryId: entry.id,
-                              categoryName: catName,
-                              taskName,
-                              checkpoint: primaryLabel,
-                            },
-                          },
-                        })
+                      style={{ padding: '8px' }}
+                      onClick={() => toggleExpand(entry.id)}
+                      aria-label={
+                        isExpanded ? 'Collapse checkpoints' : 'Expand checkpoints'
                       }
                     >
-                      <Play size={14} /> Focus
+                      {isExpanded ? (
+                        <ChevronUp size={15} />
+                      ) : (
+                        <ChevronDown size={15} />
+                      )}
                     </button>
+                  </div>
+                </div>
 
+                {/* Expandable Checkpoints Drawer */}
+                {isExpanded && (
+                  <div
+                    className="stack-sm"
+                    style={{
+                      marginLeft: '16px',
+                      marginRight: '16px',
+                      padding: '14px 16px',
+                      borderRadius: '12px',
+                      background: 'var(--eink-void)',
+                      border: '1px solid var(--border-color)',
+                    }}
+                  >
+                    {entry.checkpoints.length === 0 ? (
+                      <span
+                        style={{
+                          fontSize: '0.84rem',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        No checkpoints yet. Add one below.
+                      </span>
+                    ) : (
+                      entry.checkpoints.map((cp) => (
+                        <div
+                          key={cp.id}
+                          className="row-between"
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            background: 'var(--eink-card)',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleToggleSavedCheckpoint(entry, cp.id)
+                            }
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: cp.done
+                                ? 'var(--text-muted)'
+                                : 'var(--eink-ivory)',
+                              textDecoration: cp.done ? 'line-through' : 'none',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '10px',
+                              padding: 0,
+                              fontSize: '0.92rem',
+                              textAlign: 'left',
+                              flex: 1,
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: '18px',
+                                height: '18px',
+                                borderRadius: '5px',
+                                border: cp.done
+                                  ? '1px solid var(--accent-olive)'
+                                  : '1px solid var(--eink-stone-light)',
+                                background: cp.done
+                                  ? 'var(--accent-olive)'
+                                  : 'transparent',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {cp.done && (
+                                <Check size={12} color="var(--eink-void)" />
+                              )}
+                            </span>
+                            {cp.text}
+                          </button>
+
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: '4px 7px' }}
+                            onClick={() =>
+                              handleRemoveSavedCheckpoint(entry, cp.id)
+                            }
+                            aria-label="Remove checkpoint"
+                          >
+                            <X size={13} color="var(--accent-brick)" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+
+                    <form
+                      onSubmit={(e) => handleAddInlineCheckpoint(e, entry)}
+                      className="row-wrap"
+                      style={{ gap: '8px', marginTop: '4px' }}
+                    >
+                      <input
+                        type="text"
+                        placeholder="Add checkpoint..."
+                        value={inlineCheckpointDraft}
+                        onChange={(e) =>
+                          setInlineCheckpointDraft(e.target.value)
+                        }
+                        style={{ flex: '1 1 180px', padding: '8px 12px' }}
+                      />
+                      <button
+                        type="submit"
+                        className="btn-secondary"
+                        style={{ padding: '8px 14px' }}
+                      >
+                        <Plus size={14} /> Add
+                      </button>
+                    </form>
+                  </div>
                 )}
               </div>
             );
@@ -226,8 +458,15 @@ export function TodayPage() {
 
               {(categories ?? []).length === 0 ? (
                 <div className="stack-sm">
-                  <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                    No categories in Plan yet. Add your categories (Book, Project, College, GATE) in Plan first.
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.9rem',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    No categories in Plan yet. Add your categories (Book,
+                    Project, College, GATE) in Plan first.
                   </p>
                   <div>
                     <button
@@ -254,7 +493,9 @@ export function TodayPage() {
                   </select>
 
                   <div className="row-between" style={{ marginTop: '8px' }}>
-                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    <span
+                      style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}
+                    >
                       Step 1 of 3
                     </span>
                     <button
@@ -287,7 +528,13 @@ export function TodayPage() {
 
               {filteredTasks.length === 0 ? (
                 <div className="stack-sm">
-                  <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.9rem',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
                     No tasks under this category yet. Add them in Plan.
                   </p>
                   <div>
@@ -315,7 +562,9 @@ export function TodayPage() {
                   </select>
 
                   <div className="row-between" style={{ marginTop: '8px' }}>
-                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    <span
+                      style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}
+                    >
                       Step 2 of 3
                     </span>
                     <button
@@ -344,7 +593,11 @@ export function TodayPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleAddCheckpoint} className="row-wrap" style={{ gap: '8px' }}>
+              <form
+                onSubmit={handleAddCheckpoint}
+                className="row-wrap"
+                style={{ gap: '8px' }}
+              >
                 <input
                   type="text"
                   placeholder="e.g. Read Chap 1, Finish Today..."
@@ -372,7 +625,9 @@ export function TodayPage() {
                       <span
                         style={{
                           textDecoration: cp.done ? 'line-through' : 'none',
-                          color: cp.done ? 'var(--text-muted)' : 'var(--text-primary)',
+                          color: cp.done
+                            ? 'var(--text-muted)'
+                            : 'var(--text-primary)',
                         }}
                       >
                         {cp.text}
@@ -404,7 +659,9 @@ export function TodayPage() {
               )}
 
               <div className="row-between" style={{ marginTop: '10px' }}>
-                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                <span
+                  style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}
+                >
                   Step 3 of 3
                 </span>
                 <button

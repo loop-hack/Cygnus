@@ -1,5 +1,3 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Pause, Play, Square, X, XCircle } from 'lucide-react';
 import { db } from '../../db/schema';
@@ -15,6 +13,9 @@ import {
   startFocusSession,
   updateCompletedSession,
 } from './focusService';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 const SESSION_TYPES: Array<{ value: SessionType; label: string }> = [
   { value: 'coding', label: 'Coding' },
@@ -74,17 +75,15 @@ export function FocusPage() {
 
   const activeSubjects = subjects?.filter((s) => s.active) ?? [];
   const activeProjects = projects?.filter((p) => p.status === 'active') ?? [];
-  const openTasks =
-    tasks?.filter((t) => t.status === 'todo' || t.status === 'in_progress') ??
-    [];
 
   const location = useLocation();
+  const navigate = useNavigate();
+  const autoStartedRef = useRef(false);
   const [todayContext, setTodayContext] = useState<TodayFocusContext | null>(
     () => (location.state as { fromToday?: TodayFocusContext } | null)?.fromToday ?? null
   );
 
   // Start form state
-  const [taskId, setTaskId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [projectId, setProjectId] = useState('');
   const [sessionType, setSessionType] = useState<SessionType>(() =>
@@ -122,6 +121,34 @@ export function FocusPage() {
     return () => window.clearInterval(id);
   }, [activeSession?.id, activeSession?.status]);
 
+  useEffect(() => {
+    if (!todayContext || autoStartedRef.current || subjects === undefined) return;
+    autoStartedRef.current = true;
+
+    if (activeSession) return;
+
+    const targetSubjectId =
+      activeSubjects.find(
+        (s) =>
+          s.title.toLowerCase().includes(todayContext.taskName.toLowerCase()) ||
+          todayContext.taskName.toLowerCase().includes(s.title.toLowerCase())
+      )?.id ||
+      activeSubjects[0]?.id ||
+      '';
+
+    startFocusSession({
+      subjectId: targetSubjectId,
+      sessionType: inferSessionType(todayContext.categoryName),
+    })
+      .then(() => {
+        navigate('/focus', { replace: true, state: null });
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Could not start session.');
+      });
+  }, [todayContext, subjects, activeSession, activeSubjects, navigate]);
+
+
   const matchedSubjectId = todayContext
     ? activeSubjects.find(
         (s) =>
@@ -133,14 +160,6 @@ export function FocusPage() {
   const effectiveSubjectId =
     subjectId || matchedSubjectId || activeSubjects[0]?.id || '';
 
-  function handleTaskSelect(nextTaskId: string) {
-    setTaskId(nextTaskId);
-    const chosen = tasks?.find((t) => t.id === nextTaskId);
-    if (chosen) {
-      setSubjectId(chosen.subjectId);
-      setProjectId(chosen.projectId);
-    }
-  }
 
   async function handleStart(e: FormEvent) {
     e.preventDefault();
@@ -149,7 +168,6 @@ export function FocusPage() {
       await startFocusSession({
         subjectId: effectiveSubjectId,
         projectId: projectId || undefined,
-        taskId: taskId || undefined,
         sessionType,
       });
       setFinishing(false);
@@ -272,22 +290,6 @@ export function FocusPage() {
 
       {!activeSession ? (
         <form className="card stack-sm" onSubmit={handleStart}>
-          <div className="field">
-            <label htmlFor="focus-task">Task (optional — auto-fills subject & project)</label>
-            <select
-              id="focus-task"
-              className="select"
-              value={taskId}
-              onChange={(e) => handleTaskSelect(e.target.value)}
-            >
-              <option value="">No specific task (subject-only session)</option>
-              {openTasks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </div>
 
           <div className="row-wrap">
             <div className="field" style={{ flex: '1 1 160px' }}>
