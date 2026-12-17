@@ -617,3 +617,38 @@ textarea:focus {
   padding: 24px;
   box-sizing: border-box;
 }
+
+:root {
+  color-scheme: dark;
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  background: var(--eink-void);
+  color: var(--eink-ivory);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+select option {
+  background-color: var(--eink-card);
+  color: var(--eink-ivory);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 0.82rem;
+  color: var(--eink-secondary);
+  font-weight: 500;
+}

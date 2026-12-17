@@ -96,11 +96,14 @@ export function FocusPage() {
   // Finish / evidence form state
   const [finishing, setFinishing] = useState(false);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
-  const [sessionNote, setSessionNote] = useState(() =>
-    todayContext
-      ? `[${todayContext.categoryName} • ${todayContext.taskName}] ${todayContext.checkpoint}`
-      : ''
-  );
+  const [showProofFields, setShowProofFields] = useState(false);
+  const [sessionNote, setSessionNote] = useState(() => {
+    if (!todayContext) return '';
+    return todayContext.checkpoint === todayContext.taskName
+      ? `${todayContext.categoryName}: ${todayContext.taskName}`
+      : `${todayContext.taskName} — ${todayContext.checkpoint}`;
+  });
+
   const [evidenceKind, setEvidenceKind] = useState<EvidenceKind>('explanation');
   const [evidenceNote, setEvidenceNote] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
@@ -256,7 +259,7 @@ export function FocusPage() {
         </div>
       )}
 
-      {todayContext && (
+      {todayContext && !activeSession && (
         <div className="card row-between" style={{ borderColor: 'var(--eink-stone-light)' }}>
           <div className="stack-sm" style={{ gap: '6px' }}>
             <span
@@ -433,83 +436,92 @@ export function FocusPage() {
               )}
             </div>
           ) : (
-            <form className="stack-sm" onSubmit={handleFinish}>
+            <form
+              className="stack-sm"
+              onSubmit={handleFinish}
+              style={{
+                borderTop: '1px solid var(--border-color)',
+                paddingTop: '18px',
+              }}
+            >
               <div className="field">
-                <label htmlFor="session-note">Session note (what did you do?)</label>
+                <label htmlFor="session-note">What did you finish?</label>
                 <input
                   id="session-note"
-                  className="input"
-                  placeholder="e.g., Implemented pause/resume state machine"
+                  type="text"
+                  placeholder="Quick summary of this session..."
                   value={sessionNote}
                   onChange={(e) => setSessionNote(e.target.value)}
                 />
               </div>
 
-              <div className="row-wrap">
-                <div className="field" style={{ flex: '1 1 150px' }}>
-                  <label htmlFor="evidence-kind">Evidence type</label>
-                  <select
-                    id="evidence-kind"
-                    className="select"
-                    value={evidenceKind}
-                    onChange={(e) =>
-                      setEvidenceKind(e.target.value as EvidenceKind)
-                    }
-                  >
-                    {EVIDENCE_KINDS.map((ek) => (
-                      <option key={ek.value} value={ek.value}>
-                        {ek.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field" style={{ flex: '2 1 200px' }}>
-                  <label htmlFor="evidence-url">Proof URL / commit (optional)</label>
-                  <input
-                    id="evidence-url"
-                    className="input"
-                    placeholder="https://github.com/..."
-                    value={evidenceUrl}
-                    onChange={(e) => setEvidenceUrl(e.target.value)}
-                  />
-                </div>
+              <div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: '0.82rem', padding: '6px 12px' }}
+                  onClick={() => setShowProofFields((prev) => !prev)}
+                >
+                  {showProofFields ? 'Hide Proof' : '+ Attach Proof (Bonus XP)'}
+                </button>
               </div>
 
-              <div className="field">
-                <label htmlFor="evidence-note">
-                  Proof summary (required to earn Evidence Bonus)
-                </label>
-                <input
-                  id="evidence-note"
-                  className="input"
-                  placeholder="e.g., All 4 timer tests pass; explained timestamp math."
-                  value={evidenceNote}
-                  onChange={(e) => setEvidenceNote(e.target.value)}
-                />
-              </div>
-
-              {activeSession.taskId && (
-                <label
+              {showProofFields && (
+                <div
+                  className="stack-sm"
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    fontSize: '0.9rem',
+                    padding: '14px',
+                    borderRadius: '12px',
+                    background: 'var(--eink-void)',
+                    border: '1px solid var(--border-color)',
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={markTaskDone}
-                    onChange={(e) => setMarkTaskDone(e.target.checked)}
-                  />
-                  Mark linked task as done
-                </label>
+                  <div className="row-wrap">
+                    <div className="field" style={{ flex: '1 1 160px' }}>
+                      <label htmlFor="evidence-kind">Proof type</label>
+                      <select
+                        id="evidence-kind"
+                        value={evidenceKind}
+                        onChange={(e) =>
+                          setEvidenceKind(e.target.value as EvidenceKind)
+                        }
+                      >
+                        {EVIDENCE_KINDS.map((ek) => (
+                          <option key={ek.value} value={ek.value}>
+                            {ek.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field" style={{ flex: '2 1 200px' }}>
+                      <label htmlFor="evidence-url">Link / Commit (optional)</label>
+                      <input
+                        id="evidence-url"
+                        type="url"
+                        placeholder="https://github.com/..."
+                        value={evidenceUrl}
+                        onChange={(e) => setEvidenceUrl(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="evidence-note">Proof note</label>
+                    <input
+                      id="evidence-note"
+                      type="text"
+                      placeholder="e.g., Solved 5 problems, tests passing"
+                      value={evidenceNote}
+                      onChange={(e) => setEvidenceNote(e.target.value)}
+                    />
+                  </div>
+                </div>
               )}
 
-              <div className="row-wrap">
+              <div className="row-wrap" style={{ marginTop: '6px' }}>
                 <button type="submit" className="btn-primary">
-                  Save Completed Session
+                  Save Session
                 </button>
                 <button
                   type="button"
@@ -520,6 +532,7 @@ export function FocusPage() {
                 </button>
               </div>
             </form>
+
           )}
         </div>
       )}
