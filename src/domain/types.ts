@@ -133,3 +133,43 @@ export interface Idea {
   status: IdeaStatus;
   notes?: string;
 }
+
+
+export type Importance = 1 | 2 | 3 | 4 | 5;
+
+export interface EndGoal {
+  id: ID;
+  title: string;
+  createdAt: Timestamp;
+}
+
+export interface TaskCategory {
+  id: ID;
+  name: string;
+  createdAt: Timestamp;
+}
+
+export interface CatalogTask {
+  id: ID;
+  categoryId: ID;
+  name: string;
+  importance: Importance;
+  endGoalId?: ID;
+  tags: string[];
+  createdAt: Timestamp;
+}
+
+export interface TodayCheckpoint {
+  id: ID;
+  text: string;
+  done: boolean;
+}
+
+export interface TodayEntry {
+  id: ID;
+  date: string; // YYYY-MM-DD
+  categoryId: ID;
+  catalogTaskId: ID;
+  checkpoints: TodayCheckpoint[];
+  createdAt: Timestamp;
+}

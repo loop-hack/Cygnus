@@ -1,33 +1,60 @@
 :root {
-  /* Colors */
-  --bg-app: #0f172a;
-  --bg-surface: #1e293b;
-  --bg-surface-hover: #273549;
-  --border-subtle: #334155;
+  /* Full e-Ink Shade Ramp (Darkest → Lightest) */
+  --eink-void: #121311;       /* Sidebar / recessed inputs */
+  --eink-canvas: #191a18;     /* Main page background */
+  --eink-card: #222320;       /* Elevated card surface */
+  --eink-elevated: #2b2d28;   /* Hover / nested rows */
+  --eink-stone: #4a4c43;      /* Search-bar / pill olive-stone */
+  --eink-stone-light: #5d5f54;/* Active pill / strong border */
+  --eink-muted: #7e8073;      /* Muted labels / metadata */
+  --eink-secondary: #a8a799;  /* Secondary body copy */
+  --eink-bone: #d6d4c5;       /* Primary text / primary CTA */
+  --eink-ivory: #e8e6d8;      /* High-contrast hover / titles */
 
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  /* Warm Material Accents */
+  --accent-olive: #8b9a7e;
+  --accent-ochre: #c2ad82;
+  --accent-brick: #b56d63;
 
-  --accent: #38bdf8;
-  --accent-hover: #0ea5e9;
-  --accent-contrast: #0f172a;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  /* Semantic Aliases (for all existing pages) */
+  --bg: var(--eink-canvas);
+  --bg-canvas: var(--eink-canvas);
+  --bg-surface: var(--eink-card);
+  --surface: var(--eink-card);
+  --bg-subtle: var(--eink-elevated);
+  --bg-sand: var(--eink-stone);
+  --bg-pill: var(--eink-stone);
 
-  /* Spacing & radii */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-6: 1.5rem;
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
+  --text: var(--eink-bone);
+  --text-primary: var(--eink-bone);
+  --text-secondary: var(--eink-secondary);
+  --text-muted: var(--eink-muted);
 
-  /* Layout */
-  --sidebar-width: 240px;
-  --bottom-nav-height: 64px;
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --border: #2f312c;
+  --border-color: #2f312c;
+  --border-strong: var(--eink-stone);
+
+  --primary: var(--eink-bone);
+  --success: var(--accent-olive);
+  --warning: var(--accent-ochre);
+  --danger: var(--accent-brick);
+
+  /* Spacing Scale (restored so nothing collapses) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Fonts */
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Radii & Motion */
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-pill: 999px;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
