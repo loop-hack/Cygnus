@@ -156,14 +156,26 @@ export function TodayPage() {
                     <Trash2 size={15} /> Remove
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ borderRadius: '999px' }}
-                    onClick={() => navigate('/focus')}
-                  >
-                    <Play size={14} /> Focus
-                  </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ borderRadius: '999px' }}
+                      onClick={() =>
+                        navigate('/focus', {
+                          state: {
+                            fromToday: {
+                              todayEntryId: entry.id,
+                              categoryName: catName,
+                              taskName,
+                              checkpoint: primaryLabel,
+                            },
+                          },
+                        })
+                      }
+                    >
+                      <Play size={14} /> Focus
+                    </button>
+
                 )}
               </div>
             );

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Pause, Play, Square, XCircle } from 'lucide-react';
+import { Pause, Play, Square, X, XCircle } from 'lucide-react';
 import { db } from '../../db/schema';
 import { calculateElapsedSeconds, formatDuration } from '../../domain/timer';
 import type { EvidenceKind, Session, SessionType } from '../../domain/types';
@@ -33,6 +34,25 @@ const EVIDENCE_KINDS: Array<{ value: EvidenceKind; label: string }> = [
   { value: 'url', label: 'External URL' },
 ];
 
+interface TodayFocusContext {
+  todayEntryId: string;
+  categoryName: string;
+  taskName: string;
+  checkpoint: string;
+}
+
+function inferSessionType(categoryName: string): SessionType {
+  const lower = categoryName.toLowerCase();
+  if (lower.includes('book') || lower.includes('read')) return 'reading';
+  if (lower.includes('project')) return 'project';
+  if (lower.includes('college') || lower.includes('gate') || lower.includes('dsa')) {
+    return 'problem_solving';
+  }
+  if (lower.includes('research') || lower.includes('paper')) return 'research';
+  if (lower.includes('rev')) return 'revision';
+  return 'coding';
+}
+
 export function FocusPage() {
   const activeSession = useLiveQuery(
     () => db.sessions.where('status').anyOf(['running', 'paused']).first(),
@@ -58,11 +78,18 @@ export function FocusPage() {
     tasks?.filter((t) => t.status === 'todo' || t.status === 'in_progress') ??
     [];
 
+  const location = useLocation();
+  const [todayContext, setTodayContext] = useState<TodayFocusContext | null>(
+    () => (location.state as { fromToday?: TodayFocusContext } | null)?.fromToday ?? null
+  );
+
   // Start form state
   const [taskId, setTaskId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [projectId, setProjectId] = useState('');
-  const [sessionType, setSessionType] = useState<SessionType>('coding');
+  const [sessionType, setSessionType] = useState<SessionType>(() =>
+    todayContext ? inferSessionType(todayContext.categoryName) : 'coding'
+  );
 
   // Tick state (only used to trigger re-render; math uses timestamps)
   const [now, setNow] = useState(() => Date.now());
@@ -70,7 +97,11 @@ export function FocusPage() {
   // Finish / evidence form state
   const [finishing, setFinishing] = useState(false);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
-  const [sessionNote, setSessionNote] = useState('');
+  const [sessionNote, setSessionNote] = useState(() =>
+    todayContext
+      ? `[${todayContext.categoryName} • ${todayContext.taskName}] ${todayContext.checkpoint}`
+      : ''
+  );
   const [evidenceKind, setEvidenceKind] = useState<EvidenceKind>('explanation');
   const [evidenceNote, setEvidenceNote] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
@@ -91,7 +122,16 @@ export function FocusPage() {
     return () => window.clearInterval(id);
   }, [activeSession?.id, activeSession?.status]);
 
-  const effectiveSubjectId = subjectId || activeSubjects[0]?.id || '';
+  const matchedSubjectId = todayContext
+    ? activeSubjects.find(
+        (s) =>
+          s.title.toLowerCase().includes(todayContext.taskName.toLowerCase()) ||
+          todayContext.taskName.toLowerCase().includes(s.title.toLowerCase())
+      )?.id
+    : undefined;
+
+  const effectiveSubjectId =
+    subjectId || matchedSubjectId || activeSubjects[0]?.id || '';
 
   function handleTaskSelect(nextTaskId: string) {
     setTaskId(nextTaskId);
@@ -195,6 +235,38 @@ export function FocusPage() {
           <p style={{ margin: 0, color: 'var(--danger)', fontSize: '0.9rem' }}>
             {error}
           </p>
+        </div>
+      )}
+
+      {todayContext && (
+        <div className="card row-between" style={{ borderColor: 'var(--eink-stone-light)' }}>
+          <div className="stack-sm" style={{ gap: '6px' }}>
+            <span
+              style={{
+                fontSize: '0.78rem',
+                color: 'var(--text-muted)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+              }}
+            >
+              Focusing from Today
+            </span>
+            <div className="row-wrap" style={{ gap: '8px' }}>
+              <strong>{todayContext.checkpoint}</strong>
+              <span className="badge">{todayContext.categoryName}</span>
+              <span className="badge badge-primary">{todayContext.taskName}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '6px 10px' }}
+            onClick={() => setTodayContext(null)}
+            aria-label="Clear Today context"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
