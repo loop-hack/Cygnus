@@ -1,8 +1,23 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Trash2, Plus, Star } from 'lucide-react';
 import { db } from '../../db/schema';
-import type { Importance } from '../../domain/types';
+import type { Importance, ProjectStatus, TaskCategory } from '../../domain/types';
+
+const PROJECT_STATUS_RANK: Record<ProjectStatus, number> = {
+  active: 0,
+  paused: 1,
+  completed: 2,
+  archived: 3,
+};
+
+function isProjectCategory(category: TaskCategory | undefined): boolean {
+  if (!category) return false;
+  return (
+    category.kind === 'project' || /\bprojects?\b/i.test(category.name.trim())
+  );
+}
 
 export function TaskCatalogSection() {
   const categories = useLiveQuery(
@@ -13,23 +28,33 @@ export function TaskCatalogSection() {
     () => db.endGoals.orderBy('createdAt').toArray(),
     []
   );
+  const subjects = useLiveQuery(() => db.subjects.toArray(), []);
+  const projects = useLiveQuery(() => db.projects.toArray(), []);
   const catalogTasks = useLiveQuery(
     () => db.catalogTasks.orderBy('createdAt').toArray(),
     []
   );
 
-  // End Goal form state
   const [newEndGoal, setNewEndGoal] = useState('');
-
-  // Category form state
   const [newCategory, setNewCategory] = useState('');
 
-  // Task form state
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [taskName, setTaskName] = useState('');
   const [importance, setImportance] = useState<Importance>(3);
   const [selectedEndGoalId, setSelectedEndGoalId] = useState('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState('');
   const [tagsInput, setTagsInput] = useState('');
+
+  const selectedCategory = (categories ?? []).find(
+    (c) => c.id === selectedCategoryId
+  );
+  const showProjectField = isProjectCategory(selectedCategory);
+
+  const activeSubjects = (subjects ?? []).filter((s) => s.active);
+  const selectableProjects = (projects ?? [])
+    .filter((p) => p.status === 'active' || p.status === 'paused')
+    .sort((a, b) => PROJECT_STATUS_RANK[a.status] - PROJECT_STATUS_RANK[b.status]);
 
   async function handleAddEndGoal(e: React.FormEvent) {
     e.preventDefault();
@@ -44,7 +69,6 @@ export function TaskCatalogSection() {
   }
 
   async function handleDeleteEndGoal(id: string) {
-    // Clear reference from any catalog tasks pointing to this end goal
     const linked = await db.catalogTasks.where('endGoalId').equals(id).toArray();
     await Promise.all(
       linked.map((t) => db.catalogTasks.update(t.id, { endGoalId: undefined }))
@@ -60,6 +84,7 @@ export function TaskCatalogSection() {
     await db.taskCategories.add({
       id,
       name,
+      kind: /\bprojects?\b/i.test(name) ? 'project' : 'general',
       createdAt: Date.now(),
     });
     setNewCategory('');
@@ -74,6 +99,7 @@ export function TaskCatalogSection() {
     await db.taskCategories.delete(id);
     if (selectedCategoryId === id) {
       setSelectedCategoryId('');
+      setSelectedProjectId('');
     }
   }
 
@@ -93,12 +119,16 @@ export function TaskCatalogSection() {
       name,
       importance,
       endGoalId: selectedEndGoalId || undefined,
+      subjectId: selectedSubjectId || undefined,
+      projectId: showProjectField && selectedProjectId ? selectedProjectId : undefined,
       tags,
       createdAt: Date.now(),
     });
 
     setTaskName('');
     setImportance(3);
+    setSelectedSubjectId('');
+    setSelectedProjectId('');
     setTagsInput('');
   }
 
@@ -109,6 +139,9 @@ export function TaskCatalogSection() {
 
   const endGoalMap = new Map((endGoals ?? []).map((g) => [g.id, g.title]));
   const categoryMap = new Map((categories ?? []).map((c) => [c.id, c.name]));
+  const subjectMap = new Map((subjects ?? []).map((s) => [s.id, s.title]));
+  const projectMap = new Map((projects ?? []).map((p) => [p.id, p.title]));
+  const taskList = catalogTasks ?? [];
 
   return (
     <div className="stack">
@@ -220,19 +253,26 @@ export function TaskCatalogSection() {
         </div>
       </div>
 
-      {/* 3. Tasks inside Categories */}
+      {/* 3. Add Task */}
       <div className="card stack-sm">
-        <h3 style={{ margin: 0 }}>Tasks in Categories</h3>
+        <h3 style={{ margin: 0 }}>Add Task</h3>
         <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-          Add tasks under a category with importance (1–5), an end goal, and custom tags.
+          Link tasks to a subject so Focus sessions and Progress stats roll up cleanly.
         </p>
 
-        <form onSubmit={handleAddCatalogTask} className="stack-sm">
-          <div className="row-wrap" style={{ gap: '8px' }}>
+        <form onSubmit={handleAddCatalogTask} className="plan-form">
+          <div className="plan-form-row">
             <select
+              className="plan-form-cat"
               value={selectedCategoryId}
-              onChange={(e) => setSelectedCategoryId(e.target.value)}
-              style={{ flex: '1 1 160px' }}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedCategoryId(nextId);
+                const nextCat = (categories ?? []).find((c) => c.id === nextId);
+                if (!isProjectCategory(nextCat)) {
+                  setSelectedProjectId('');
+                }
+              }}
               required
             >
               <option value="">Select Category...</option>
@@ -245,20 +285,64 @@ export function TaskCatalogSection() {
 
             <input
               type="text"
-              placeholder="Task Name (e.g. AI/ML, Blockchain, Cygnus)"
+              className="plan-form-name"
+              placeholder="Task name (e.g. DSA, OS)"
               value={taskName}
               onChange={(e) => setTaskName(e.target.value)}
-              style={{ flex: '2 1 220px' }}
               required
             />
           </div>
 
-          <div className="row-wrap" style={{ gap: '8px', alignItems: 'center' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem' }}>
-              Importance:
+          {showProjectField && (
+            <div className="plan-conditional-field">
+              {selectableProjects.length > 0 ? (
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  aria-label="Project"
+                >
+                  <option value="">Project (Optional)</option>
+                  {selectableProjects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                      {p.status === 'paused' ? ' (Paused)' : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="plan-inline-hint">
+                  No active projects yet.{' '}
+                  <Link to="/plan?tab=projects" className="plan-inline-link">
+                    Add one in Projects
+                  </Link>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="plan-form-meta">
+            <select
+              className="plan-form-goal"
+              value={selectedSubjectId}
+              onChange={(e) => setSelectedSubjectId(e.target.value)}
+              aria-label="Subject"
+            >
+              <option value="">Subject (Optional)</option>
+              {activeSubjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+
+            <div className="plan-importance-row">
+              <label htmlFor="task-importance">Importance</label>
               <select
+                id="task-importance"
                 value={importance}
-                onChange={(e) => setImportance(Number(e.target.value) as Importance)}
+                onChange={(e) =>
+                  setImportance(Number(e.target.value) as Importance)
+                }
               >
                 {[1, 2, 3, 4, 5].map((n) => (
                   <option key={n} value={n}>
@@ -266,12 +350,12 @@ export function TaskCatalogSection() {
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
 
             <select
+              className="plan-form-goal"
               value={selectedEndGoalId}
               onChange={(e) => setSelectedEndGoalId(e.target.value)}
-              style={{ flex: '1 1 180px' }}
             >
               <option value="">End Goal (Optional)</option>
               {(endGoals ?? []).map((g) => (
@@ -283,66 +367,72 @@ export function TaskCatalogSection() {
 
             <input
               type="text"
+              className="plan-form-tags"
               placeholder="Extra tags (comma separated)"
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
-              style={{ flex: '1 1 180px' }}
             />
 
-            <button type="submit" className="btn-primary">
+            <button type="submit" className="btn-primary plan-submit-btn">
               <Plus size={16} /> Add Task
             </button>
           </div>
         </form>
+      </div>
 
-        {/* List of saved catalog tasks */}
-        <div className="stack-sm" style={{ marginTop: '8px' }}>
-          {(catalogTasks ?? []).length === 0 ? (
+      {/* 4. Saved Tasks */}
+      <div className="card stack-sm">
+        <div className="row-between">
+          <h3 style={{ margin: 0 }}>Tasks ({taskList.length})</h3>
+        </div>
+
+        <div className="plan-task-list">
+          {taskList.length === 0 ? (
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
               No tasks added yet.
             </span>
           ) : (
-            (catalogTasks ?? []).map((t) => (
-              <div
-                key={t.id}
-                className="row-between"
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color, #2a2a2a)',
-                }}
-              >
-                <div className="stack-sm" style={{ gap: '4px' }}>
-                  <div className="row-wrap" style={{ gap: '6px', alignItems: 'center' }}>
-                    <strong>{t.name}</strong>
-                    <span className="badge">{categoryMap.get(t.categoryId) ?? 'Uncategorized'}</span>
-                    <span
-                      className="badge"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                    >
-                      <Star size={12} /> {t.importance}/5
-                    </span>
-                    {t.endGoalId && endGoalMap.has(t.endGoalId) && (
-                      <span className="badge badge-primary">
-                        Goal: {endGoalMap.get(t.endGoalId)}
-                      </span>
-                    )}
-                    {t.tags.map((tag) => (
-                      <span key={tag} className="badge">
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
+            taskList.map((t) => (
+              <div key={t.id} className="plan-task-item">
+                <div className="plan-task-head">
+                  <h4 className="plan-task-title">{t.name}</h4>
+                  <button
+                    type="button"
+                    className="btn-secondary plan-task-delete"
+                    style={{ padding: '6px 8px' }}
+                    onClick={() => handleDeleteCatalogTask(t.id)}
+                    aria-label={`Delete ${t.name}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => handleDeleteCatalogTask(t.id)}
-                  aria-label={`Delete ${t.name}`}
-                >
-                  <Trash2 size={15} />
-                </button>
+                <div className="plan-task-meta">
+                  <span className="badge">
+                    {categoryMap.get(t.categoryId) ?? 'Uncategorized'}
+                  </span>
+                  {t.projectId && projectMap.has(t.projectId) && (
+                    <span className="badge badge-primary">
+                      {projectMap.get(t.projectId)}
+                    </span>
+                  )}
+                  {t.subjectId && subjectMap.has(t.subjectId) && (
+                    <span className="badge">{subjectMap.get(t.subjectId)}</span>
+                  )}
+                  <span className="badge">
+                    <Star size={12} /> {t.importance}/5
+                  </span>
+                  {t.endGoalId && endGoalMap.has(t.endGoalId) && (
+                    <span className="badge badge-primary">
+                      {endGoalMap.get(t.endGoalId)}
+                    </span>
+                  )}
+                  {t.tags.map((tag, idx) => (
+                    <span key={`${tag}-${idx}`} className="plan-task-tag">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
               </div>
             ))
           )}

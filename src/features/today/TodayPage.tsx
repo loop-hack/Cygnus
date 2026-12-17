@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
   Play,
@@ -14,8 +14,27 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { db } from '../../db/schema';
-import type { TodayCheckpoint, TodayEntry } from '../../domain/types';
+import type {
+  ProjectStatus,
+  TaskCategory,
+  TodayCheckpoint,
+  TodayEntry,
+} from '../../domain/types';
 import { suggestCheckpoints } from '../../services/aiService';
+
+const PROJECT_STATUS_RANK: Record<ProjectStatus, number> = {
+  active: 0,
+  paused: 1,
+  completed: 2,
+  archived: 3,
+};
+
+function isProjectCategory(category: TaskCategory | undefined): boolean {
+  if (!category) return false;
+  return (
+    category.kind === 'project' || /\bprojects?\b/i.test(category.name.trim())
+  );
+}
 
 function appendUniqueCheckpoints(
   existing: TodayCheckpoint[],
@@ -53,6 +72,8 @@ export function TodayPage() {
     () => db.catalogTasks.orderBy('createdAt').toArray(),
     []
   );
+  const subjects = useLiveQuery(() => db.subjects.toArray(), []);
+  const projects = useLiveQuery(() => db.projects.toArray(), []);
   const todayEntries = useLiveQuery(
     () =>
       db.todayEntries
@@ -68,10 +89,12 @@ export function TodayPage() {
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
   const [inlineCheckpointDraft, setInlineCheckpointDraft] = useState('');
 
-  // 3-step slide-right wizard state (0 = Category, 1 = Task Name, 2 = Checkpoints)
+  // 3-step slide-right wizard state (0 = Category, 1 = Task/Links, 2 = Checkpoints)
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState('');
   const [checkpointDraft, setCheckpointDraft] = useState('');
   const [checkpoints, setCheckpoints] = useState<TodayCheckpoint[]>([]);
   const [suggestingEntryId, setSuggestingEntryId] = useState<string | null>(
@@ -80,8 +103,30 @@ export function TodayPage() {
   const [suggestingWizard, setSuggestingWizard] = useState(false);
   const wizardRunRef = useRef(0);
 
-  const categoryMap = new Map((categories ?? []).map((c) => [c.id, c.name]));
+  const categoryObjMap = new Map((categories ?? []).map((c) => [c.id, c]));
   const taskMap = new Map((catalogTasks ?? []).map((t) => [t.id, t]));
+  const subjectMap = new Map((subjects ?? []).map((s) => [s.id, s.title]));
+  const projectMap = new Map((projects ?? []).map((p) => [p.id, p.title]));
+
+  const selectedCategory = categoryObjMap.get(selectedCategoryId);
+  const showProjectField = isProjectCategory(selectedCategory);
+
+  const activeSubjects = (subjects ?? []).filter((s) => s.active);
+  const selectedInactiveSubject =
+    selectedSubjectId &&
+    !activeSubjects.some((s) => s.id === selectedSubjectId)
+      ? (subjects ?? []).find((s) => s.id === selectedSubjectId)
+      : undefined;
+
+  const selectableProjects = (projects ?? [])
+    .filter((p) => p.status === 'active' || p.status === 'paused')
+    .sort((a, b) => PROJECT_STATUS_RANK[a.status] - PROJECT_STATUS_RANK[b.status]);
+
+  const selectedOtherProject =
+    selectedProjectId &&
+    !selectableProjects.some((p) => p.id === selectedProjectId)
+      ? (projects ?? []).find((p) => p.id === selectedProjectId)
+      : undefined;
 
   const filteredTasks = (catalogTasks ?? []).filter(
     (t) => t.categoryId === selectedCategoryId
@@ -93,16 +138,26 @@ export function TodayPage() {
     setStep(0);
     setSelectedCategoryId('');
     setSelectedTaskId('');
+    setSelectedSubjectId('');
+    setSelectedProjectId('');
     setCheckpointDraft('');
     setCheckpoints([]);
     setShowWizard(true);
   }
 
-
   function handleSaveCategory() {
     if (!selectedCategoryId) return;
     setSelectedTaskId('');
+    setSelectedSubjectId('');
+    setSelectedProjectId('');
     setStep(1);
+  }
+
+  function handleSelectTask(nextTaskId: string) {
+    setSelectedTaskId(nextTaskId);
+    const picked = taskMap.get(nextTaskId);
+    setSelectedSubjectId(picked?.subjectId ?? '');
+    setSelectedProjectId(showProjectField ? (picked?.projectId ?? '') : '');
   }
 
   function handleSaveTask() {
@@ -110,7 +165,6 @@ export function TodayPage() {
     cancelPendingWizardSuggestion();
     setStep(2);
   }
-
 
   function handleAddCheckpoint(e: React.FormEvent) {
     e.preventDefault();
@@ -141,13 +195,15 @@ export function TodayPage() {
       date: todayMeta.key,
       categoryId: selectedCategoryId,
       catalogTaskId: selectedTaskId,
+      subjectId: selectedSubjectId || undefined,
+      projectId:
+        showProjectField && selectedProjectId ? selectedProjectId : undefined,
       checkpoints,
       createdAt: Date.now(),
     });
     setShowWizard(false);
     setStep(0);
   }
-
 
   async function handleDeleteEntry(id: string) {
     await db.todayEntries.delete(id);
@@ -197,7 +253,7 @@ export function TodayPage() {
   async function handleSuggestForEntry(entry: TodayEntry) {
     if (suggestingEntryId !== null) return;
     const taskName = taskMap.get(entry.catalogTaskId)?.name ?? 'Task';
-    const categoryName = categoryMap.get(entry.categoryId);
+    const categoryName = categoryObjMap.get(entry.categoryId)?.name;
     setSuggestingEntryId(entry.id);
     try {
       const suggestions = await suggestCheckpoints(taskName, categoryName);
@@ -216,7 +272,7 @@ export function TodayPage() {
     if (suggestingWizard || !selectedTaskId) return;
     const task = taskMap.get(selectedTaskId);
     if (!task) return;
-    const categoryName = categoryMap.get(selectedCategoryId);
+    const categoryName = categoryObjMap.get(selectedCategoryId)?.name;
     const runId = ++wizardRunRef.current;
     setSuggestingWizard(true);
     try {
@@ -229,7 +285,6 @@ export function TodayPage() {
       }
     }
   }
-
 
   function toggleExpand(entryId: string) {
     setExpandedEntryId((prev) => (prev === entryId ? null : entryId));
@@ -258,9 +313,18 @@ export function TodayPage() {
           </div>
         ) : (
           (todayEntries ?? []).map((entry) => {
-            const catName = categoryMap.get(entry.categoryId) ?? 'Category';
+            const catName = categoryObjMap.get(entry.categoryId)?.name ?? 'Category';
             const taskObj = taskMap.get(entry.catalogTaskId);
             const taskName = taskObj?.name ?? 'Task';
+            const effectiveSubjectId = entry.subjectId ?? taskObj?.subjectId;
+            const effectiveProjectId = entry.projectId ?? taskObj?.projectId;
+            const subjectTitle = effectiveSubjectId
+              ? subjectMap.get(effectiveSubjectId)
+              : undefined;
+            const projectTitle = effectiveProjectId
+              ? projectMap.get(effectiveProjectId)
+              : undefined;
+
             const nextOpenCheckpoint = entry.checkpoints.find((cp) => !cp.done);
             const primaryLabel =
               nextOpenCheckpoint?.text ??
@@ -284,7 +348,7 @@ export function TodayPage() {
                 >
                   <div
                     className="row-wrap"
-                    style={{ alignItems: 'center', gap: '10px', flex: 1 }}
+                    style={{ alignItems: 'center', gap: '8px', flex: 1 }}
                   >
                     <strong
                       style={{
@@ -296,6 +360,12 @@ export function TodayPage() {
                     </strong>
                     <span className="badge">{catName}</span>
                     <span className="badge badge-primary">{taskName}</span>
+                    {projectTitle && (
+                      <span className="badge badge-primary">{projectTitle}</span>
+                    )}
+                    {subjectTitle && (
+                      <span className="badge">{subjectTitle}</span>
+                    )}
                     {totalCount > 0 && (
                       <span
                         style={{
@@ -336,6 +406,8 @@ export function TodayPage() {
                                 categoryName: catName,
                                 taskName,
                                 checkpoint: primaryLabel,
+                                subjectId: effectiveSubjectId,
+                                projectId: effectiveProjectId,
                               },
                             },
                           })
@@ -490,7 +562,6 @@ export function TodayPage() {
                           ? 'Thinking...'
                           : 'Suggest'}
                       </button>
-
                     </form>
                   </div>
                 )}
@@ -535,7 +606,10 @@ export function TodayPage() {
                 <button
                   type="button"
                   className="btn-secondary"
-                  onClick={() => setShowWizard(false)}
+                  onClick={() => {
+                    cancelPendingWizardSuggestion();
+                    setShowWizard(false);
+                  }}
                 >
                   <X size={15} /> Cancel
                 </button>
@@ -596,11 +670,11 @@ export function TodayPage() {
               )}
             </div>
 
-            {/* STEP 2: Name of Task */}
+            {/* STEP 2: Name of Task + Subject + Conditional Project */}
             <div className="wizard-step stack-sm">
               <div className="row-between">
                 <h3 style={{ margin: 0 }}>
-                  2. Name of Task ({categoryMap.get(selectedCategoryId) ?? ''})
+                  2. Task ({selectedCategory?.name ?? ''})
                 </h3>
                 <button
                   type="button"
@@ -634,17 +708,85 @@ export function TodayPage() {
                 </div>
               ) : (
                 <>
-                  <select
-                    value={selectedTaskId}
-                    onChange={(e) => setSelectedTaskId(e.target.value)}
-                  >
-                    <option value="">Select Task...</option>
-                    {filteredTasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} (★ {t.importance}/5)
-                      </option>
-                    ))}
-                  </select>
+                  <div className="today-wizard-fields">
+                    <div className="field">
+                      <label htmlFor="today-task-select">Task</label>
+                      <select
+                        id="today-task-select"
+                        value={selectedTaskId}
+                        onChange={(e) => handleSelectTask(e.target.value)}
+                      >
+                        <option value="">Select Task...</option>
+                        {filteredTasks.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} (★ {t.importance}/5)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="today-subject-select">
+                        Subject (Optional)
+                      </label>
+                      <select
+                        id="today-subject-select"
+                        value={selectedSubjectId}
+                        onChange={(e) => setSelectedSubjectId(e.target.value)}
+                      >
+                        <option value="">No subject linked</option>
+                        {selectedInactiveSubject && (
+                          <option value={selectedInactiveSubject.id}>
+                            {selectedInactiveSubject.title} (Inactive)
+                          </option>
+                        )}
+                        {activeSubjects.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {showProjectField && (
+                      <div className="field">
+                        <label htmlFor="today-project-select">
+                          Project (Optional)
+                        </label>
+                        {selectableProjects.length > 0 || selectedOtherProject ? (
+                          <select
+                            id="today-project-select"
+                            value={selectedProjectId}
+                            onChange={(e) => setSelectedProjectId(e.target.value)}
+                          >
+                            <option value="">No project linked</option>
+                            {selectedOtherProject && (
+                              <option value={selectedOtherProject.id}>
+                                {selectedOtherProject.title} (
+                                {selectedOtherProject.status})
+                              </option>
+                            )}
+                            {selectableProjects.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.title}
+                                {p.status === 'paused' ? ' (Paused)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <p className="plan-inline-hint">
+                            No active projects yet.{' '}
+                            <Link
+                              to="/plan?tab=projects"
+                              className="plan-inline-link"
+                            >
+                              Add one in Projects
+                            </Link>
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   <div className="row-between" style={{ marginTop: '8px' }}>
                     <span
@@ -673,9 +815,10 @@ export function TodayPage() {
                   type="button"
                   className="btn-secondary"
                   onClick={() => {
-                                cancelPendingWizardSuggestion();
-                                setStep(1);
-                              }}>
+                    cancelPendingWizardSuggestion();
+                    setStep(1);
+                  }}
+                >
                   <ArrowLeft size={15} /> Back
                 </button>
               </div>
@@ -705,8 +848,6 @@ export function TodayPage() {
                   <Sparkles size={15} />{' '}
                   {suggestingWizard ? 'Thinking...' : 'Suggest'}
                 </button>
-
-
               </form>
 
               {checkpoints.length > 0 && (

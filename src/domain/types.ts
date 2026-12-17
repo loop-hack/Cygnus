@@ -146,6 +146,7 @@ export interface EndGoal {
 export interface TaskCategory {
   id: ID;
   name: string;
+  kind?: 'general' | 'project';
   createdAt: Timestamp;
 }
 
@@ -155,6 +156,8 @@ export interface CatalogTask {
   name: string;
   importance: Importance;
   endGoalId?: ID;
+  subjectId?: ID;
+  projectId?: ID;
   tags: string[];
   createdAt: Timestamp;
 }
@@ -170,6 +173,8 @@ export interface TodayEntry {
   date: string; // YYYY-MM-DD
   categoryId: ID;
   catalogTaskId: ID;
+  subjectId?: ID;
+  projectId?: ID;
   checkpoints: TodayCheckpoint[];
   createdAt: Timestamp;
 }

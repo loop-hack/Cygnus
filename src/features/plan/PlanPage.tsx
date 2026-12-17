@@ -1,14 +1,20 @@
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/PageHeader';
+import { ProjectsSection } from './ProjectsSection';
 import { SubjectsSection } from './SubjectsSection';
 import { TaskCatalogSection } from './TaskCatalogSection';
 
-type PlanTab = 'catalog' | 'subjects';
+type PlanTab = 'catalog' | 'subjects' | 'projects';
 
 export function PlanPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const tab: PlanTab = tabParam === 'subjects' ? 'subjects' : 'catalog';
+  const tab: PlanTab =
+    tabParam === 'subjects'
+      ? 'subjects'
+      : tabParam === 'projects'
+        ? 'projects'
+        : 'catalog';
 
   function setTab(next: PlanTab) {
     setSearchParams({ tab: next });
@@ -18,7 +24,7 @@ export function PlanPage() {
     <section>
       <PageHeader
         title="Plan"
-        subtitle="Manage your categories, tasks, importance, and end goals."
+        subtitle="Manage tasks, subjects, active projects, and goals."
       />
 
       <div className="tabs">
@@ -27,7 +33,7 @@ export function PlanPage() {
           className={tab === 'catalog' ? 'tab-btn active' : 'tab-btn'}
           onClick={() => setTab('catalog')}
         >
-          Categories & Tasks
+          Tasks
         </button>
         <button
           type="button"
@@ -36,9 +42,22 @@ export function PlanPage() {
         >
           Subjects
         </button>
+        <button
+          type="button"
+          className={tab === 'projects' ? 'tab-btn active' : 'tab-btn'}
+          onClick={() => setTab('projects')}
+        >
+          Projects
+        </button>
       </div>
 
-      {tab === 'catalog' ? <TaskCatalogSection /> : <SubjectsSection />}
+      {tab === 'catalog' ? (
+        <TaskCatalogSection />
+      ) : tab === 'subjects' ? (
+        <SubjectsSection />
+      ) : (
+        <ProjectsSection />
+      )}
     </section>
   );
 }

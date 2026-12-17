@@ -225,3 +225,39 @@ export async function updateTask(
 export async function setTaskStatus(id: ID, status: TaskStatus): Promise<void> {
   await db.tasks.update(id, { status, updatedAt: Date.now() });
 }
+
+export async function deleteSubject(id: ID): Promise<void> {
+  await db.transaction(
+    'rw',
+    [db.subjects, db.mappings, db.catalogTasks, db.todayEntries],
+    async () => {
+      await db.mappings.where('subjectId').equals(id).delete();
+
+      const linkedCatalogTasks = await db.catalogTasks
+        .where('subjectId')
+        .equals(id)
+        .toArray();
+      if (linkedCatalogTasks.length > 0) {
+        await Promise.all(
+          linkedCatalogTasks.map((t) =>
+            db.catalogTasks.update(t.id, { subjectId: undefined })
+          )
+        );
+      }
+
+      const linkedTodayEntries = await db.todayEntries
+        .where('subjectId')
+        .equals(id)
+        .toArray();
+      if (linkedTodayEntries.length > 0) {
+        await Promise.all(
+          linkedTodayEntries.map((e) =>
+            db.todayEntries.update(e.id, { subjectId: undefined })
+          )
+        );
+      }
+
+      await db.subjects.delete(id);
+    }
+  );
+}

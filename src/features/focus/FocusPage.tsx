@@ -40,7 +40,10 @@ interface TodayFocusContext {
   categoryName: string;
   taskName: string;
   checkpoint: string;
+  subjectId?: string;
+  projectId?: string;
 }
+
 
 function inferSessionType(categoryName: string): SessionType {
   const lower = categoryName.toLowerCase();
@@ -127,7 +130,14 @@ export function FocusPage() {
     if (activeSession) return;
 
     const availableSubjects = subjects.filter((s) => s.active);
+    const linkedSubjectId =
+      todayContext.subjectId &&
+      availableSubjects.some((s) => s.id === todayContext.subjectId)
+        ? todayContext.subjectId
+        : undefined;
+
     const targetSubjectId =
+      linkedSubjectId ||
       availableSubjects.find(
         (s) =>
           s.title.toLowerCase().includes(todayContext.taskName.toLowerCase()) ||
@@ -148,13 +158,15 @@ export function FocusPage() {
       });
   }, [todayContext, subjects, activeSession, navigate]);
 
-
   const matchedSubjectId = todayContext
-    ? activeSubjects.find(
-        (s) =>
-          s.title.toLowerCase().includes(todayContext.taskName.toLowerCase()) ||
-          todayContext.taskName.toLowerCase().includes(s.title.toLowerCase())
-      )?.id
+    ? todayContext.subjectId &&
+      activeSubjects.some((s) => s.id === todayContext.subjectId)
+      ? todayContext.subjectId
+      : activeSubjects.find(
+          (s) =>
+            s.title.toLowerCase().includes(todayContext.taskName.toLowerCase()) ||
+            todayContext.taskName.toLowerCase().includes(s.title.toLowerCase())
+        )?.id
     : undefined;
 
   const effectiveSubjectId =

@@ -61,6 +61,14 @@ class MomentumDatabase extends Dexie {
       catalogTasks: 'id, categoryId, endGoalId, importance, createdAt',
       todayEntries: 'id, date, categoryId, catalogTaskId, createdAt',
     });
+
+    this.version(4).stores({
+      catalogTasks:
+        'id, categoryId, endGoalId, subjectId, projectId, importance, createdAt',
+      todayEntries:
+        'id, date, categoryId, catalogTaskId, subjectId, projectId, createdAt',
+    });
+
   }
 }
 
