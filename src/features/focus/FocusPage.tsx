@@ -60,7 +60,6 @@ export function FocusPage() {
     []
   );
   const subjects = useLiveQuery(() => db.subjects.toArray(), []);
-  const projects = useLiveQuery(() => db.projects.toArray(), []);
   const tasks = useLiveQuery(() => db.tasks.toArray(), []);
   const recentSessions = useLiveQuery(
     () =>
@@ -74,8 +73,6 @@ export function FocusPage() {
   const allEvidence = useLiveQuery(() => db.evidence.toArray(), []);
 
   const activeSubjects = subjects?.filter((s) => s.active) ?? [];
-  const activeProjects = projects?.filter((p) => p.status === 'active') ?? [];
-
   const location = useLocation();
   const navigate = useNavigate();
   const autoStartedRef = useRef(false);
@@ -85,7 +82,6 @@ export function FocusPage() {
 
   // Start form state
   const [subjectId, setSubjectId] = useState('');
-  const [projectId, setProjectId] = useState('');
   const [sessionType, setSessionType] = useState<SessionType>(() =>
     todayContext ? inferSessionType(todayContext.categoryName) : 'coding'
   );
@@ -130,13 +126,14 @@ export function FocusPage() {
 
     if (activeSession) return;
 
+    const availableSubjects = subjects.filter((s) => s.active);
     const targetSubjectId =
-      activeSubjects.find(
+      availableSubjects.find(
         (s) =>
           s.title.toLowerCase().includes(todayContext.taskName.toLowerCase()) ||
           todayContext.taskName.toLowerCase().includes(s.title.toLowerCase())
       )?.id ||
-      activeSubjects[0]?.id ||
+      availableSubjects[0]?.id ||
       '';
 
     startFocusSession({
@@ -149,7 +146,7 @@ export function FocusPage() {
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'Could not start session.');
       });
-  }, [todayContext, subjects, activeSession, activeSubjects, navigate]);
+  }, [todayContext, subjects, activeSession, navigate]);
 
 
   const matchedSubjectId = todayContext
@@ -170,7 +167,6 @@ export function FocusPage() {
     try {
       await startFocusSession({
         subjectId: effectiveSubjectId,
-        projectId: projectId || undefined,
         sessionType,
       });
       setFinishing(false);
@@ -248,7 +244,7 @@ export function FocusPage() {
     <section className="stack">
       <PageHeader
         title="Focus"
-        subtitle="Timestamp-based session timer. Survives refresh and excludes pause time."
+        subtitle="Deep work timer."
       />
 
       {error && (
@@ -311,22 +307,6 @@ export function FocusPage() {
               </select>
             </div>
 
-            <div className="field" style={{ flex: '1 1 160px' }}>
-              <label htmlFor="focus-project">Project (optional)</label>
-              <select
-                id="focus-project"
-                className="select"
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-              >
-                <option value="">None</option>
-                {activeProjects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </div>
 
             <div className="field" style={{ flex: '1 1 140px' }}>
               <label htmlFor="focus-type">Session type</label>

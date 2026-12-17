@@ -1,11 +1,10 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard,
   Timer,
   FolderKanban,
   BarChart3,
   Menu,
-  Play,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -17,22 +16,11 @@ const NAV_ITEMS = [
 ] as const;
 
 export function AppShell() {
-  const navigate = useNavigate();
-
   return (
     <div className="app-shell">
       {/* Desktop Sidebar */}
       <aside className="sidebar">
         <div className="brand">Cygnus</div>
-
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={() => navigate('/focus')}
-        >
-          <Play size={16} />
-          Start Focus
-        </button>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
           {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
@@ -55,14 +43,6 @@ export function AppShell() {
       <div className="main-column">
         <header className="mobile-header">
           <span className="brand">Cygnus</span>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => navigate('/focus')}
-          >
-            <Play size={14} />
-            Focus
-          </button>
         </header>
 
         <main className="main-content">

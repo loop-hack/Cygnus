@@ -1,20 +1,14 @@
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/PageHeader';
-import { GoalsSection } from './GoalsSection';
 import { SubjectsSection } from './SubjectsSection';
-import { ProjectsSection } from './ProjectsSection';
-import { TasksSection } from './TasksSection';
 import { TaskCatalogSection } from './TaskCatalogSection';
 
-type PlanTab = 'catalog' | 'goals_subjects' | 'projects_tasks';
+type PlanTab = 'catalog' | 'subjects';
 
 export function PlanPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab') as PlanTab | null;
-  const tab: PlanTab =
-    tabParam === 'goals_subjects' || tabParam === 'projects_tasks' || tabParam === 'catalog'
-      ? tabParam
-      : 'catalog';
+  const tabParam = searchParams.get('tab');
+  const tab: PlanTab = tabParam === 'subjects' ? 'subjects' : 'catalog';
 
   function setTab(next: PlanTab) {
     setSearchParams({ tab: next });
@@ -24,7 +18,7 @@ export function PlanPage() {
     <section>
       <PageHeader
         title="Plan"
-        subtitle="Manage task categories, importance, end goals, subjects, and projects."
+        subtitle="Manage your categories, tasks, importance, and end goals."
       />
 
       <div className="tabs">
@@ -37,35 +31,14 @@ export function PlanPage() {
         </button>
         <button
           type="button"
-          className={tab === 'goals_subjects' ? 'tab-btn active' : 'tab-btn'}
-          onClick={() => setTab('goals_subjects')}
+          className={tab === 'subjects' ? 'tab-btn active' : 'tab-btn'}
+          onClick={() => setTab('subjects')}
         >
-          Goals & Subjects
-        </button>
-        <button
-          type="button"
-          className={tab === 'projects_tasks' ? 'tab-btn active' : 'tab-btn'}
-          onClick={() => setTab('projects_tasks')}
-        >
-          Projects & Tasks
+          Subjects
         </button>
       </div>
 
-      {tab === 'catalog' && <TaskCatalogSection />}
-
-      {tab === 'goals_subjects' && (
-        <div className="stack">
-          <GoalsSection />
-          <SubjectsSection />
-        </div>
-      )}
-
-      {tab === 'projects_tasks' && (
-        <div className="stack">
-          <ProjectsSection />
-          <TasksSection />
-        </div>
-      )}
+      {tab === 'catalog' ? <TaskCatalogSection /> : <SubjectsSection />}
     </section>
   );
 }
