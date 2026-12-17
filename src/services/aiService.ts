@@ -1,3 +1,11 @@
+import {
+  canUseAi,
+  getAiQuotaState,
+  getInstallId,
+  recordAiUse,
+  syncAiQuotaExhausted,
+} from './aiQuota';
+
 export interface CoachSnapshot {
   totalFocusMinutes7d: number;
   sessionsCount7d: number;
@@ -13,9 +21,63 @@ export interface CoachResponse {
   summary: string;
   observations: string[];
   nextActions: string[];
+  quotaExceeded?: boolean;
+  resetAt?: number | null;
+}
+
+interface ServerQuota {
+  limit?: number;
+  remaining?: number;
+  resetAt?: number | null;
 }
 
 const WORKER_URL = import.meta.env.VITE_AI_WORKER_URL as string | undefined;
+
+function readQuotaResetAt(data: unknown): number | null {
+  if (!data || typeof data !== 'object') return null;
+  const resetAt = (data as { resetAt?: unknown }).resetAt;
+  return typeof resetAt === 'number' && Number.isFinite(resetAt)
+    ? resetAt
+    : null;
+}
+
+function applySuccessQuota(data: unknown): void {
+  const rec =
+    data && typeof data === 'object'
+      ? (data as { quota?: ServerQuota })
+      : undefined;
+  if (
+    rec?.quota &&
+    typeof rec.quota.remaining === 'number' &&
+    rec.quota.remaining <= 0
+  ) {
+    syncAiQuotaExhausted(
+      typeof rec.quota.resetAt === 'number' ? rec.quota.resetAt : null
+    );
+    return;
+  }
+  recordAiUse();
+}
+
+async function handleQuotaExceededResponse(
+  res: Response
+): Promise<number | null | undefined> {
+  if (res.status !== 429) return undefined;
+  try {
+    const errData = (await res.json()) as {
+      code?: unknown;
+      resetAt?: unknown;
+    };
+    if (errData.code === 'QUOTA_EXCEEDED') {
+      const resetAt = readQuotaResetAt(errData);
+      syncAiQuotaExhausted(resetAt);
+      return resetAt;
+    }
+  } catch {
+    // Non-JSON or burst rate limit 429; do not lock out the weekly quota
+  }
+  return undefined;
+}
 
 function buildRulesBasedCoach(snapshot: CoachSnapshot): CoachResponse {
   const observations: string[] = [];
@@ -78,14 +140,33 @@ export async function getCoachFeedback(
     return buildRulesBasedCoach(snapshot);
   }
 
+  if (!canUseAi()) {
+    return {
+      ...buildRulesBasedCoach(snapshot),
+      quotaExceeded: true,
+      resetAt: getAiQuotaState().resetAt,
+    };
+  }
+
   try {
     const res = await fetch(`${WORKER_URL.replace(/\/$/, '')}/coach`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Cygnus-Install-Id': getInstallId(),
+      },
       body: JSON.stringify(snapshot),
     });
 
     if (!res.ok) {
+      const quotaResetAt = await handleQuotaExceededResponse(res);
+      if (quotaResetAt !== undefined) {
+        return {
+          ...buildRulesBasedCoach(snapshot),
+          quotaExceeded: true,
+          resetAt: quotaResetAt,
+        };
+      }
       return buildRulesBasedCoach(snapshot);
     }
 
@@ -93,6 +174,8 @@ export async function getCoachFeedback(
     if (!data.summary || !Array.isArray(data.nextActions)) {
       return buildRulesBasedCoach(snapshot);
     }
+
+    applySuccessQuota(data);
 
     return {
       source: 'ai',
@@ -115,16 +198,22 @@ export async function suggestCheckpoints(
     `Verify output and log a quick summary`,
   ];
 
-  if (!WORKER_URL) return fallback;
+  if (!WORKER_URL || !canUseAi()) return fallback;
 
   try {
     const res = await fetch(`${WORKER_URL.replace(/\/$/, '')}/checkpoints`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Cygnus-Install-Id': getInstallId(),
+      },
       body: JSON.stringify({ taskName, categoryName }),
     });
 
-    if (!res.ok) return fallback;
+    if (!res.ok) {
+      await handleQuotaExceededResponse(res);
+      return fallback;
+    }
 
     const data = (await res.json()) as { checkpoints?: unknown };
     if (
@@ -132,6 +221,7 @@ export async function suggestCheckpoints(
       data.checkpoints.every((c) => typeof c === 'string') &&
       data.checkpoints.length > 0
     ) {
+      applySuccessQuota(data);
       return data.checkpoints.slice(0, 4);
     }
     return fallback;
