@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { CoachBackupTab } from './CoachBackupTab';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/schema';
 import {
@@ -89,11 +90,12 @@ export function MorePage() {
     setIdeaNotes('');
   }
 
-    const startOfTodayMs = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-    }, []);
+      const [startOfTodayMs] = useState(() => {
+        const d = new Date();
+        d.setHours(0, 0, 0, 0);
+        return d.getTime();
+      });
+
     const todayNetXp = (ledger ?? [])
     .filter((entry) => entry.createdAt >= startOfTodayMs)
     .reduce((sum, entry) => sum + entry.delta, 0);
@@ -362,13 +364,8 @@ export function MorePage() {
         </div>
       )}
 
-      {tab === 'backup_coach' && (
-        <div className="card">
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            Rules-based Coach and JSON Export/Import are coming in Day 3!
-          </p>
-        </div>
-      )}
+{tab === 'backup_coach' && <CoachBackupTab streak={streak} />}
+
     </section>
   );
 }
