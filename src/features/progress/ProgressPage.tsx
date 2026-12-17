@@ -10,6 +10,8 @@ import {
 } from '../../domain/analytics';
 import type { Resource, ResourceKind } from '../../domain/types';
 import { PageHeader } from '../../components/PageHeader';
+import { ActivityCalendar } from './ActivityCalendar';
+
 
 function ProgressBar({ percent, warning }: { percent: number; warning?: boolean }) {
   return (
@@ -136,6 +138,8 @@ export function ProgressPage() {
         title="Progress"
         subtitle="Goal alignment, exploration share, evidence rate, and resource coverage vs. mastery."
       />
+
+      <ActivityCalendar />
 
       {/* Goal Allocation & Exploration */}
       <div className="card stack-sm">
