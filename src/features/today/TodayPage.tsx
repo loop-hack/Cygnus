@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -11,9 +11,28 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  Sparkles,
 } from 'lucide-react';
 import { db } from '../../db/schema';
 import type { TodayCheckpoint, TodayEntry } from '../../domain/types';
+import { suggestCheckpoints } from '../../services/aiService';
+
+function appendUniqueCheckpoints(
+  existing: TodayCheckpoint[],
+  suggestions: string[]
+): TodayCheckpoint[] {
+  const seen = new Set(existing.map((cp) => cp.text.trim().toLowerCase()));
+  const next = [...existing];
+  for (const raw of suggestions) {
+    const text = raw.trim();
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push({ id: crypto.randomUUID(), text, done: false });
+  }
+  return next;
+}
 
 export function TodayPage() {
   const navigate = useNavigate();
@@ -55,6 +74,11 @@ export function TodayPage() {
   const [selectedTaskId, setSelectedTaskId] = useState('');
   const [checkpointDraft, setCheckpointDraft] = useState('');
   const [checkpoints, setCheckpoints] = useState<TodayCheckpoint[]>([]);
+  const [suggestingEntryId, setSuggestingEntryId] = useState<string | null>(
+    null
+  );
+  const [suggestingWizard, setSuggestingWizard] = useState(false);
+  const wizardRunRef = useRef(0);
 
   const categoryMap = new Map((categories ?? []).map((c) => [c.id, c.name]));
   const taskMap = new Map((catalogTasks ?? []).map((t) => [t.id, t]));
@@ -64,6 +88,7 @@ export function TodayPage() {
   );
 
   function openWizard() {
+    cancelPendingWizardSuggestion();
     setDeleteMode(false);
     setStep(0);
     setSelectedCategoryId('');
@@ -73,6 +98,7 @@ export function TodayPage() {
     setShowWizard(true);
   }
 
+
   function handleSaveCategory() {
     if (!selectedCategoryId) return;
     setSelectedTaskId('');
@@ -81,8 +107,10 @@ export function TodayPage() {
 
   function handleSaveTask() {
     if (!selectedTaskId) return;
+    cancelPendingWizardSuggestion();
     setStep(2);
   }
+
 
   function handleAddCheckpoint(e: React.FormEvent) {
     e.preventDefault();
@@ -107,6 +135,7 @@ export function TodayPage() {
 
   async function handleFinishWizard() {
     if (!selectedCategoryId || !selectedTaskId) return;
+    cancelPendingWizardSuggestion();
     await db.todayEntries.add({
       id: crypto.randomUUID(),
       date: todayMeta.key,
@@ -118,6 +147,7 @@ export function TodayPage() {
     setShowWizard(false);
     setStep(0);
   }
+
 
   async function handleDeleteEntry(id: string) {
     await db.todayEntries.delete(id);
@@ -158,6 +188,48 @@ export function TodayPage() {
     await db.todayEntries.update(entry.id, { checkpoints: updated });
     setInlineCheckpointDraft('');
   }
+
+  function cancelPendingWizardSuggestion() {
+    wizardRunRef.current += 1;
+    setSuggestingWizard(false);
+  }
+
+  async function handleSuggestForEntry(entry: TodayEntry) {
+    if (suggestingEntryId !== null) return;
+    const taskName = taskMap.get(entry.catalogTaskId)?.name ?? 'Task';
+    const categoryName = categoryMap.get(entry.categoryId);
+    setSuggestingEntryId(entry.id);
+    try {
+      const suggestions = await suggestCheckpoints(taskName, categoryName);
+      const latest = await db.todayEntries.get(entry.id);
+      if (!latest) return;
+      const updated = appendUniqueCheckpoints(latest.checkpoints, suggestions);
+      if (updated.length !== latest.checkpoints.length) {
+        await db.todayEntries.update(entry.id, { checkpoints: updated });
+      }
+    } finally {
+      setSuggestingEntryId(null);
+    }
+  }
+
+  async function handleSuggestForWizard() {
+    if (suggestingWizard || !selectedTaskId) return;
+    const task = taskMap.get(selectedTaskId);
+    if (!task) return;
+    const categoryName = categoryMap.get(selectedCategoryId);
+    const runId = ++wizardRunRef.current;
+    setSuggestingWizard(true);
+    try {
+      const suggestions = await suggestCheckpoints(task.name, categoryName);
+      if (wizardRunRef.current !== runId) return;
+      setCheckpoints((prev) => appendUniqueCheckpoints(prev, suggestions));
+    } finally {
+      if (wizardRunRef.current === runId) {
+        setSuggestingWizard(false);
+      }
+    }
+  }
+
 
   function toggleExpand(entryId: string) {
     setExpandedEntryId((prev) => (prev === entryId ? null : entryId));
@@ -406,6 +478,19 @@ export function TodayPage() {
                       >
                         <Plus size={14} /> Add
                       </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '8px 12px' }}
+                        disabled={suggestingEntryId !== null}
+                        onClick={() => handleSuggestForEntry(entry)}
+                      >
+                        <Sparkles size={14} />{' '}
+                        {suggestingEntryId === entry.id
+                          ? 'Thinking...'
+                          : 'Suggest'}
+                      </button>
+
                     </form>
                   </div>
                 )}
@@ -587,8 +672,10 @@ export function TodayPage() {
                 <button
                   type="button"
                   className="btn-secondary"
-                  onClick={() => setStep(1)}
-                >
+                  onClick={() => {
+                                cancelPendingWizardSuggestion();
+                                setStep(1);
+                              }}>
                   <ArrowLeft size={15} /> Back
                 </button>
               </div>
@@ -608,6 +695,18 @@ export function TodayPage() {
                 <button type="submit" className="btn-secondary">
                   <Plus size={15} /> Add
                 </button>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={suggestingWizard || !selectedTaskId}
+                  onClick={handleSuggestForWizard}
+                >
+                  <Sparkles size={15} />{' '}
+                  {suggestingWizard ? 'Thinking...' : 'Suggest'}
+                </button>
+
+
               </form>
 
               {checkpoints.length > 0 && (

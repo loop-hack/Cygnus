@@ -116,7 +116,7 @@ export function MorePage() {
     <section>
       <PageHeader
         title="More"
-        subtitle="Rewards wallet, curiosity inbox, rules-based coach, and JSON backups."
+        subtitle="Rewards wallet, curiosity inbox, AI & offline coach, and JSON backups."
       />
 
       <div className="tabs">
