@@ -1,10 +1,15 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { db } from '../../db/schema';
 import {
+  formatQuotaReset,
+  getAiQuotaState,
+} from '../../services/aiQuota';
+import {
   getCoachFeedback,
   type CoachResponse,
   type CoachSnapshot,
 } from '../../services/aiService';
+import { exportJsonFile } from '../../services/exportJson';
 
 interface CoachBackupTabProps {
   streak: number;
@@ -18,6 +23,7 @@ function toLocalDateKey(ts: number): string {
 export function CoachBackupTab({ streak }: CoachBackupTabProps) {
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<CoachResponse | null>(null);
+  const [quota, setQuota] = useState(() => getAiQuotaState());
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -98,34 +104,43 @@ export function CoachBackupTab({ streak }: CoachBackupTabProps) {
       const result = await getCoachFeedback(snapshot);
       setFeedback(result);
     } finally {
+      setQuota(getAiQuotaState());
       setLoading(false);
     }
   }
 
   async function handleExportJson() {
     setBackupStatus(null);
-    const tables: Record<string, unknown[]> = {};
-    for (const table of db.tables) {
-      tables[table.name] = await table.toArray();
+    try {
+      const tables: Record<string, unknown[]> = {};
+      for (const table of db.tables) {
+        tables[table.name] = await table.toArray();
+      }
+
+      const payload = {
+        app: 'cygnus',
+        version: db.verno,
+        exportedAt: new Date().toISOString(),
+        tables,
+      };
+
+      const filename = `cygnus-backup-${toLocalDateKey(Date.now())}.json`;
+      const result = await exportJsonFile(
+        filename,
+        JSON.stringify(payload, null, 2)
+      );
+
+      if (result === 'shared') {
+        setBackupStatus('Backup ready — choose where to save or share.');
+      } else if (result === 'downloaded') {
+        setBackupStatus('Backup exported.');
+      } else {
+        setBackupStatus('Export canceled.');
+      }
+    } catch (err) {
+      console.error('Export failed:', err);
+      setBackupStatus('Failed to export backup.');
     }
-
-    const payload = {
-      app: 'cygnus',
-      version: db.verno,
-      exportedAt: new Date().toISOString(),
-      tables,
-    };
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `cygnus-backup-${toLocalDateKey(Date.now())}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setBackupStatus('Backup exported.');
   }
 
   async function handleImportJson(e: ChangeEvent<HTMLInputElement>) {
@@ -170,7 +185,15 @@ export function CoachBackupTab({ streak }: CoachBackupTabProps) {
     <div className="stack">
       <div className="card stack-sm">
         <div className="row-between">
-          <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Focus Coach</h2>
+          <div className="row-wrap" style={{ alignItems: 'center', gap: '8px' }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Focus Coach</h2>
+            <span
+              className="badge"
+              style={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.74rem' }}
+            >
+              AI left: {quota.remaining}/{quota.limit}
+            </span>
+          </div>
           <button
             type="button"
             className="btn-primary"
@@ -180,6 +203,12 @@ export function CoachBackupTab({ streak }: CoachBackupTabProps) {
             {loading ? 'Analyzing...' : 'Run Check-in'}
           </button>
         </div>
+
+        {quota.remaining === 0 && (
+          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+            Weekly AI limit reached · {formatQuotaReset(quota.resetAt)}. Runs use the Offline Rules Coach until then.
+          </p>
+        )}
 
         {!feedback ? (
           <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
@@ -191,6 +220,11 @@ export function CoachBackupTab({ streak }: CoachBackupTabProps) {
               <span className="badge badge-primary">
                 {feedback.source === 'ai' ? 'AI Coach' : 'Offline Rules Coach'}
               </span>
+              {feedback.quotaExceeded && (
+                <span className="badge">
+                  {formatQuotaReset(feedback.resetAt ?? null)}
+                </span>
+              )}
             </div>
             <p style={{ margin: 0 }}>{feedback.summary}</p>
 
