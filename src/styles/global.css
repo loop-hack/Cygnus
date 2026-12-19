@@ -580,21 +580,169 @@ textarea:focus {
   letter-spacing: 0.02em;
 }
 
+.card.today-list-card {
+  padding: 16px !important;
+  gap: 16px;
+}
+
 .today-pill {
   background: var(--eink-elevated);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-pill);
-  padding: 14px 20px;
+  border-radius: var(--radius-md);
+  padding: 16px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
   transition: border-color 180ms ease, background-color 180ms ease;
 }
 
 .today-pill:hover {
   border-color: var(--eink-stone-light);
   background: #32342e;
+}
+
+.today-pill.is-done {
+  opacity: 0.72;
+}
+
+.today-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.today-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--eink-ivory);
+  overflow-wrap: anywhere;
+}
+
+.today-card-title.is-done {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.today-card-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.btn-secondary.today-focus-btn,
+.btn-danger.today-focus-btn {
+  min-height: 36px;
+  padding: 7px 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-secondary.today-expand-btn {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.today-pill-tags {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.today-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 5px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--eink-stone-light);
+  background: var(--eink-stone);
+  color: var(--eink-ivory);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.today-pill-badge.subtle {
+  background: rgba(18, 19, 17, 0.55);
+  border-color: var(--border-color);
+  color: var(--eink-secondary);
+}
+
+.today-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.today-progress-label {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.today-progress-label.is-done {
+  color: var(--accent-olive);
+}
+
+.today-segments {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 4px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--eink-stone-light);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.today-segment {
+  flex: 0 1 20px;
+  width: 20px;
+  min-width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(232, 230, 216, 0.14);
+  transition: background-color 160ms ease;
+}
+
+.today-segment.is-done {
+  background: var(--accent-olive);
+}
+
+.today-footer-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+@media (min-width: 768px) {
+  .today-footer-actions {
+    flex-direction: row;
+    justify-content: center;
+  }
 }
 
 /* Slide-Right 3-Step Setup Drawer */

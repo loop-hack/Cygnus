@@ -297,7 +297,7 @@ export function TodayPage() {
       <div className="today-date-banner">{todayMeta.label}</div>
 
       {/* Main Today Task List */}
-      <div className="card stack-sm" style={{ padding: '20px' }}>
+      <div className="card stack-sm today-list-card">
         {(todayEntries ?? []).length === 0 ? (
           <div
             style={{
@@ -339,100 +339,101 @@ export function TodayPage() {
             return (
               <div key={entry.id} className="stack-sm" style={{ gap: '8px' }}>
                 <div
-                  className="today-pill"
-                  style={{
-                    cursor: 'pointer',
-                    opacity: allDone ? 0.72 : 1,
-                  }}
+                  className={`today-pill${allDone ? ' is-done' : ''}`}
+                  style={{ cursor: 'pointer' }}
                   onClick={() => toggleExpand(entry.id)}
                 >
-                  <div
-                    className="row-wrap"
-                    style={{ alignItems: 'center', gap: '8px', flex: 1 }}
-                  >
+                  <div className="today-card-head">
                     <strong
-                      style={{
-                        fontSize: '1.02rem',
-                        textDecoration: allDone ? 'line-through' : 'none',
-                      }}
+                      className={`today-card-title${allDone ? ' is-done' : ''}`}
                     >
                       {primaryLabel}
                     </strong>
-                    <span className="badge">{catName}</span>
-                    <span className="badge badge-primary">{taskName}</span>
-                    {projectTitle && (
-                      <span className="badge badge-primary">{projectTitle}</span>
-                    )}
-                    {subjectTitle && (
-                      <span className="badge">{subjectTitle}</span>
-                    )}
-                    {totalCount > 0 && (
-                      <span
-                        style={{
-                          fontSize: '0.8rem',
-                          color: allDone
-                            ? 'var(--accent-olive)'
-                            : 'var(--text-muted)',
-                        }}
-                      >
-                        {doneCount}/{totalCount}
-                      </span>
-                    )}
-                  </div>
 
-                  <div
-                    className="row-wrap"
-                    style={{ gap: '8px' }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {deleteMode ? (
-                      <button
-                        type="button"
-                        className="btn-danger"
-                        onClick={() => handleDeleteEntry(entry.id)}
-                      >
-                        <Trash2 size={15} /> Remove
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        style={{ borderRadius: '999px' }}
-                        onClick={() =>
-                          navigate('/focus', {
-                            state: {
-                              fromToday: {
-                                todayEntryId: entry.id,
-                                categoryName: catName,
-                                taskName,
-                                checkpoint: primaryLabel,
-                                subjectId: effectiveSubjectId,
-                                projectId: effectiveProjectId,
+                    <div
+                      className="today-card-actions"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {deleteMode ? (
+                        <button
+                          type="button"
+                          className="btn-danger today-focus-btn"
+                          onClick={() => handleDeleteEntry(entry.id)}
+                        >
+                          <Trash2 size={15} /> Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-secondary today-focus-btn"
+                          onClick={() =>
+                            navigate('/focus', {
+                              state: {
+                                fromToday: {
+                                  todayEntryId: entry.id,
+                                  categoryName: catName,
+                                  taskName,
+                                  checkpoint: primaryLabel,
+                                  subjectId: effectiveSubjectId,
+                                  projectId: effectiveProjectId,
+                                },
                               },
-                            },
-                          })
+                            })
+                          }
+                        >
+                          <Play size={14} /> Focus
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn-secondary today-expand-btn"
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleExpand(entry.id)}
+                        aria-label={
+                          isExpanded
+                            ? 'Collapse checkpoints'
+                            : 'Expand checkpoints'
                         }
                       >
-                        <Play size={14} /> Focus
+                        {isExpanded ? (
+                          <ChevronUp size={16} />
+                        ) : (
+                          <ChevronDown size={16} />
+                        )}
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      style={{ padding: '8px' }}
-                      onClick={() => toggleExpand(entry.id)}
-                      aria-label={
-                        isExpanded ? 'Collapse checkpoints' : 'Expand checkpoints'
-                      }
-                    >
-                      {isExpanded ? (
-                        <ChevronUp size={15} />
-                      ) : (
-                        <ChevronDown size={15} />
-                      )}
-                    </button>
+                    </div>
                   </div>
+
+                  <div className="today-pill-tags">
+                    <span className="today-pill-badge subtle">{catName}</span>
+                    <span className="today-pill-badge">{taskName}</span>
+                    {projectTitle && (
+                      <span className="today-pill-badge">{projectTitle}</span>
+                    )}
+                    {subjectTitle && (
+                      <span className="today-pill-badge">{subjectTitle}</span>
+                    )}
+                  </div>
+
+                  {totalCount > 0 && (
+                    <div className="today-progress">
+                      <span
+                        className={`today-progress-label${allDone ? ' is-done' : ''}`}
+                      >
+                        {doneCount}/{totalCount}{' '}
+                        {totalCount === 1 ? 'Checkpoint' : 'Checkpoints'}
+                      </span>
+                      <div className="today-segments" aria-hidden="true">
+                        {Array.from({ length: totalCount }).map((_, idx) => (
+                          <span
+                            key={idx}
+                            className={`today-segment${idx < doneCount ? ' is-done' : ''}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Expandable Checkpoints Drawer */}
@@ -440,8 +441,8 @@ export function TodayPage() {
                   <div
                     className="stack-sm"
                     style={{
-                      marginLeft: '16px',
-                      marginRight: '16px',
+                      marginLeft: '4px',
+                      marginRight: '4px',
                       padding: '14px 16px',
                       borderRadius: '12px',
                       background: 'var(--eink-void)',
@@ -571,10 +572,7 @@ export function TodayPage() {
         )}
 
         {/* Action Row: Add New Task / Delete Task */}
-        <div
-          className="row-wrap"
-          style={{ justifyContent: 'center', gap: '12px', marginTop: '12px' }}
-        >
+        <div className="today-footer-actions">
           <button type="button" className="btn-primary" onClick={openWizard}>
             <Plus size={16} /> Add New Task
           </button>
